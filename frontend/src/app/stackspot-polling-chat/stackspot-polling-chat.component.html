@@ -1,0 +1,68 @@
+<div class="chat-container" [ngClass]="{'dark': darkMode}">
+
+  <!-- Header -->
+  <div class="chat-header">
+    <span class="chat-title">StackSpot AI</span>
+    <span class="api-badge">Agents API · Polling</span>
+    <span *ngIf="conversationId" class="conversation-badge" [title]="conversationId">
+      Conversa ativa
+    </span>
+  </div>
+
+  <!-- Mensagens -->
+  <div class="chat-messages">
+    <div
+      *ngFor="let message of messages; let i = index"
+      [ngClass]="['message', message.role === 'user' ? 'user-message' : 'agent-message']">
+
+      <div class="message-header">
+        <span class="message-role">{{ message.role === 'user' ? 'Você' : 'StackSpot' }}</span>
+      </div>
+
+      <div class="message-content">
+        <pre class="message-text">{{ message.text }}</pre>
+      </div>
+    </div>
+
+    <!-- Indicador de polling -->
+    <div *ngIf="loading" class="loading-message">
+      <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+      <span *ngIf="pollingStatus" class="polling-label">{{ pollingStatus }}</span>
+    </div>
+
+    <div #bottomRef class="bottom-ref"></div>
+  </div>
+
+  <!-- Input -->
+  <div class="chat-input-container">
+    <div class="chat-input-box">
+      <textarea
+        #messageInput
+        [(ngModel)]="input"
+        [disabled]="loading"
+        placeholder="Enviar mensagem..."
+        (keydown)="handleKeyDown($event)"
+        (input)="adjustTextareaHeight()"
+        rows="1"
+        class="message-textarea">
+      </textarea>
+      <button
+        class="send-button"
+        (click)="handleSend()"
+        [disabled]="!input.trim() || loading"
+        title="Enviar (Enter)">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <path d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z"/>
+        </svg>
+      </button>
+    </div>
+    <div class="chat-actions">
+      <span *ngIf="conversationId" class="conversation-id-label" [title]="conversationId">
+        ID: {{ conversationId }}
+      </span>
+      <button (click)="resetChat()" class="reset-button">Nova conversa</button>
+    </div>
+    <div *ngIf="error" class="error-msg">⚠ {{ error }}</div>
+  </div>
+
+</div>

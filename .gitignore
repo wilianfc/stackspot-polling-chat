@@ -1,0 +1,32 @@
+# Terraform
+backend/infra/.terraform/
+backend/infra/.terraform.lock.hcl
+backend/infra/*.tfstate
+backend/infra/*.tfstate.backup
+backend/infra/.build/
+backend/infra/terraform.tfvars
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+*.egg-info/
+dist/
+.venv/
+venv/
+
+# Node / Angular
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db

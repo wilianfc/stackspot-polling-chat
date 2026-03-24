@@ -1,0 +1,191 @@
+openapi: "3.0.1"
+info:
+  title: StackSpot Chat API
+  description: |
+    API assíncrona para integração com agentes StackSpot AI.
+    Utiliza o padrão de polling para evitar timeout do API Gateway (29 s):
+    o cliente inicia uma conversa, recebe um `idConversa` e faz polling
+    até que a resposta esteja disponível.
+  version: "1.0.0"
+  contact:
+    name: StackSpot
+    url: https://stackspot.com
+
+tags:
+  - name: chat
+    description: Operações de chat com o agente StackSpot AI
+
+paths:
+
+  /conversa/iniciar:
+    post:
+      operationId: iniciarConversa
+      summary: Inicia uma conversa com o agente
+      description: |
+        Recebe o prompt do usuário, registra a solicitação e aciona o agente
+        de forma assíncrona. Retorna imediatamente um `idConversa` que deve
+        ser usado para consultar o resultado via polling.
+      tags: [chat]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SolicitacaoConversa'
+            example:
+              mensagem: "Como eu crio um app no STK CLI?"
+              idSessao: "01JYDAKD8HJX3A8RM8D2RASRAX"
+      responses:
+        "202":
+          description: Solicitação aceita — processamento em andamento
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespostaInicio'
+              example:
+                idConversa: "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+        "400":
+          description: Requisição inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+      x-amazon-apigateway-integration:
+        type: aws_proxy
+        httpMethod: POST
+        uri:
+          Fn::Sub: arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ChatStarterFunction.Arn}/invocations
+        payloadFormatVersion: "2.0"
+
+  /conversa/situacao/{idConversa}:
+    get:
+      operationId: consultarSituacao
+      summary: Consulta a situação de uma conversa
+      description: |
+        Retorna a situação atual do processamento. O cliente deve chamar este
+        endpoint repetidamente (polling) a cada 2 segundos até que o campo
+        `situacao` seja `CONCLUIDO` ou `FALHA`.
+      tags: [chat]
+      parameters:
+        - name: idConversa
+          in: path
+          required: true
+          description: Identificador único da conversa retornado por `/conversa/iniciar`
+          schema:
+            type: string
+            format: uuid
+          example: "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+      responses:
+        "200":
+          description: Situação atual da conversa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SituacaoConversa'
+              examples:
+                pendente:
+                  summary: Processamento em andamento
+                  value:
+                    idConversa: "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+                    situacao: "PENDENTE"
+                concluido:
+                  summary: Resposta disponível
+                  value:
+                    idConversa: "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+                    situacao: "CONCLUIDO"
+                    resposta: "Para criar um app no STK CLI, utilize o comando `stk create app`..."
+                    idSessao: "01JYDAKD8HJX3A8RM8D2RASRAX"
+                    concluidoEm: "2026-03-23T14:05:32.000Z"
+                falha:
+                  summary: Processamento falhou
+                  value:
+                    idConversa: "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+                    situacao: "FALHA"
+                    erro: "StackSpot retornou HTTP 401: Unauthorized"
+                    concluidoEm: "2026-03-23T14:05:32.000Z"
+        "400":
+          description: idConversa ausente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+        "404":
+          description: Conversa não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+      x-amazon-apigateway-integration:
+        type: aws_proxy
+        httpMethod: POST
+        uri:
+          Fn::Sub: arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ChatStatusFunction.Arn}/invocations
+        payloadFormatVersion: "2.0"
+
+components:
+  schemas:
+
+    SolicitacaoConversa:
+      type: object
+      required: [mensagem]
+      properties:
+        mensagem:
+          type: string
+          minLength: 1
+          description: Pergunta ou instrução enviada ao agente
+          example: "Como eu crio um app no STK CLI?"
+        idAgente:
+          type: string
+          description: |
+            ID do agente StackSpot a ser utilizado. Quando não informado, o valor
+            configurado na variável de ambiente `STACKSPOT_AGENT_ID` da Lambda é usado.
+          example: "01JYDAKD8HJX3A8RM8D2RASRAX"
+        idSessao:
+          type: string
+          description: |
+            ID de sessão retornado por uma chamada anterior (campo `idSessao` em
+            `SituacaoConversa`). Quando fornecido, o agente mantém o contexto da conversa.
+          example: "01JYDAKD8HJX3A8RM8D2RASRAX"
+
+    RespostaInicio:
+      type: object
+      required: [idConversa]
+      properties:
+        idConversa:
+          type: string
+          format: uuid
+          description: Identificador único do job de processamento
+
+    SituacaoConversa:
+      type: object
+      required: [idConversa, situacao]
+      properties:
+        idConversa:
+          type: string
+          format: uuid
+        situacao:
+          type: string
+          enum: [PENDENTE, CONCLUIDO, FALHA]
+          description: Estado atual do processamento
+        resposta:
+          type: string
+          description: Texto da resposta do agente (preenchido quando `situacao = CONCLUIDO`)
+        idSessao:
+          type: string
+          description: ID da sessão para manter contexto em chamadas futuras
+        erro:
+          type: string
+          description: Mensagem de erro (preenchido quando `situacao = FALHA`)
+        concluidoEm:
+          type: string
+          format: date-time
+          description: Data/hora de conclusão em ISO 8601 UTC
+
+    Erro:
+      type: object
+      required: [erro]
+      properties:
+        erro:
+          type: string
+          description: Descrição do erro
+          example: "mensagem é obrigatória"
